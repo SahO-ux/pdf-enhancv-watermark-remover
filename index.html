@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Remove Enhancv Watermark — Mobile</title>
+    <style>
+      body {
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+        padding: 18px;
+        max-width: 800px;
+        margin: auto;
+      }
+      h1 {
+        font-size: 1.15rem;
+        margin-bottom: 6px;
+      }
+      p {
+        color: #444;
+        margin-top: 0;
+      }
+      .card {
+        background: #fff;
+        border-radius: 10px;
+        padding: 14px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+        margin-top: 14px;
+      }
+      input[type="file"] {
+        display: block;
+        margin-top: 8px;
+      }
+      button {
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        border: 0;
+        background: #0066ff;
+        color: white;
+        font-weight: 600;
+      }
+      .small {
+        font-size: 0.9rem;
+        color: #666;
+        margin-top: 8px;
+      }
+      label {
+        display: block;
+        margin-top: 10px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Remove Enhancv Watermark</h1>
+    <p>
+      Upload your PDF, tap <strong>Clean PDF</strong>, then download the
+      watermark-free version. Works on mobile.
+    </p>
+
+    <div class="card">
+      <label for="file">Choose PDF</label>
+      <input id="file" type="file" accept="application/pdf" />
+
+      <label for="leftX">Left box: x (px from left)</label>
+      <input id="leftX" type="number" value="10" style="width: 120px" />
+
+      <label for="leftW">Left box width (px)</label>
+      <input id="leftW" type="number" value="220" style="width: 120px" />
+
+      <label for="leftH">Left box height (px)</label>
+      <input id="leftH" type="number" value="40" style="width: 120px" />
+
+      <div style="margin-top: 12px"></div>
+
+      <label for="rightRatio">Right box start (fraction of width, 0-1)</label>
+      <input
+        id="rightRatio"
+        type="number"
+        step="0.01"
+        min="0"
+        max="1"
+        value="0.65"
+        style="width: 120px"
+      />
+
+      <label for="rightWratio">Right box width (fraction of width)</label>
+      <input
+        id="rightWratio"
+        type="number"
+        step="0.01"
+        min="0"
+        max="1"
+        value="0.34"
+        style="width: 120px"
+      />
+
+      <label for="rightH">Right box height (px)</label>
+      <input id="rightH" type="number" value="40" style="width: 120px" />
+
+      <div class="small">
+        Tip: keep default values first; tweak if watermark remains visible.
+      </div>
+
+      <button id="cleanBtn">Clean PDF</button>
+
+      <div id="status" class="small"></div>
+      <a id="downloadLink" style="display: block; margin-top: 10px"></a>
+    </div>
+
+    <!-- pdf-lib from CDN -->
+    <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+    <script>
+      const fileInput = document.getElementById("file");
+      const cleanBtn = document.getElementById("cleanBtn");
+      const status = document.getElementById("status");
+      const downloadLink = document.getElementById("downloadLink");
+
+      function setStatus(t) {
+        status.textContent = t;
+      }
+
+      cleanBtn.onclick = async () => {
+        downloadLink.textContent = "";
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) {
+          alert("Please choose a PDF file first.");
+          return;
+        }
+
+        setStatus("Reading PDF...");
+        const arrayBuffer = await file.arrayBuffer();
+        setStatus("Loading PDF into editor...");
+        const pdfDoc = await PDFLib.PDFDocument.load(arrayBuffer);
+
+        // read parameters from inputs
+        const leftX = parseFloat(document.getElementById("leftX").value) || 10;
+        const leftW = parseFloat(document.getElementById("leftW").value) || 220;
+        const leftH = parseFloat(document.getElementById("leftH").value) || 40;
+        const rightRatio =
+          parseFloat(document.getElementById("rightRatio").value) || 0.65;
+        const rightWratio =
+          parseFloat(document.getElementById("rightWratio").value) || 0.34;
+        const rightH =
+          parseFloat(document.getElementById("rightH").value) || 40;
+
+        setStatus("Modifying pages...");
+        const pages = pdfDoc.getPages();
+
+        for (let i = 0; i < pages.length; i++) {
+          const page = pages[i];
+          const { width, height } = page.getSize();
+
+          // Draw bottom-left white rectangle
+          // y coordinate: bottom-based -> PDF-lib uses bottom-left origin, so y=0 is bottom.
+          const blX = leftX;
+          const blY = 10; // small bottom padding (you can make this an input)
+          page.drawRectangle({
+            x: blX,
+            y: blY,
+            width: leftW,
+            height: leftH,
+            color: PDFLib.rgb(1, 1, 1),
+            borderColor: undefined,
+            opacity: 1,
+          });
+
+          // Draw bottom-right rectangle scaled by width
+          const brX = Math.max(0, Math.floor(rightRatio * width));
+          const brWidth = Math.floor(
+            Math.min(width - brX - 10, Math.floor(rightWratio * width))
+          );
+          const brY = 10;
+          page.drawRectangle({
+            x: brX,
+            y: brY,
+            width: brWidth,
+            height: rightH,
+            color: PDFLib.rgb(1, 1, 1),
+            opacity: 1,
+          });
+        }
+
+        setStatus("Saving updated PDF...");
+        const modifiedBytes = await pdfDoc.save();
+
+        setStatus("Preparing download...");
+        const blob = new Blob([modifiedBytes], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        downloadLink.href = url;
+        downloadLink.download =
+          file.name.replace(/\.pdf$/i, "") + "_no-watermark.pdf";
+        downloadLink.textContent = "⬇️ Tap to download cleaned PDF";
+        setStatus("Done — tap the download link below.");
+        // On mobile the browser will prompt to open/save the file.
+      };
+    </script>
+  </body>
+</html>
